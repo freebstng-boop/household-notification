@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Call Jacob</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f0f4f8;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 20px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.10);
+      padding: 32px 24px 28px;
+      width: 100%;
+      max-width: 420px;
+    }
+
+    h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: #1a1a2e;
+      text-align: center;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #6b7280;
+      font-size: 0.95rem;
+      margin-bottom: 28px;
+    }
+
+    .quick-picks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .quick-btn {
+      flex: 1 1 calc(33% - 10px);
+      padding: 12px 6px;
+      border: 2px solid #e5e7eb;
+      border-radius: 12px;
+      background: #f9fafb;
+      font-size: 0.92rem;
+      font-weight: 500;
+      color: #374151;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, transform 0.1s;
+      text-align: center;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .quick-btn:active { transform: scale(0.96); }
+
+    .quick-btn.selected,
+    .quick-btn:focus {
+      border-color: #dc2626;
+      background: #fef2f2;
+      outline: none;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 110px;
+      border: 2px solid #e5e7eb;
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 1rem;
+      font-family: inherit;
+      color: #111827;
+      resize: vertical;
+      transition: border-color 0.15s;
+    }
+
+    textarea:focus {
+      outline: none;
+      border-color: #dc2626;
+    }
+
+    .char-count {
+      text-align: right;
+      font-size: 0.8rem;
+      color: #9ca3af;
+      margin-top: 4px;
+      margin-bottom: 20px;
+    }
+
+    .char-count.near-limit { color: #f97316; }
+
+    .send-btn {
+      width: 100%;
+      padding: 16px;
+      background: #dc2626;
+      color: #fff;
+      border: none;
+      border-radius: 14px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .send-btn:hover { background: #b91c1c; }
+    .send-btn:active { transform: scale(0.98); }
+    .send-btn:disabled { background: #9ca3af; cursor: not-allowed; transform: none; }
+
+    .banner {
+      display: none;
+      margin-top: 18px;
+      padding: 14px 18px;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .banner.success { background: #dcfce7; color: #15803d; }
+    .banner.error   { background: #fee2e2; color: #b91c1c; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>📣 Call Jacob</h1>
+    <p class="subtitle">Tap a quick message or type your own, then press Send.</p>
+
+    <div class="quick-picks">
+      <button class="quick-btn" data-msg="Dinner is ready! 🍽️">Dinner 🍽️</button>
+      <button class="quick-btn" data-msg="Come here please 📍">Come here 📍</button>
+      <button class="quick-btn" data-msg="You have a phone call 📞">Phone call 📞</button>
+    </div>
+
+    <textarea
+      id="message"
+      placeholder="Type a message…"
+      maxlength="300"
+      autocomplete="off"
+      spellcheck="true"
+    ></textarea>
+    <div class="char-count"><span id="count">0</span> / 300</div>
+
+    <button class="send-btn" id="sendBtn">Send Notification</button>
+
+    <div class="banner" id="banner"></div>
+  </div>
+
+  <script>
+    const textarea = document.getElementById("message");
+    const countEl  = document.getElementById("count");
+    const sendBtn  = document.getElementById("sendBtn");
+    const banner   = document.getElementById("banner");
+
+    document.querySelectorAll(".quick-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".quick-btn").forEach(b => b.classList.remove("selected"));
+        btn.classList.add("selected");
+        textarea.value = btn.dataset.msg;
+        updateCount();
+        textarea.focus();
+      });
+    });
+
+    function updateCount() {
+      const len = textarea.value.length;
+      countEl.textContent = len;
+      countEl.parentElement.classList.toggle("near-limit", len > 250);
+    }
+
+    textarea.addEventListener("input", () => {
+      document.querySelectorAll(".quick-btn").forEach(b => b.classList.remove("selected"));
+      updateCount();
+    });
+
+    sendBtn.addEventListener("click", async () => {
+      const message = textarea.value.trim();
+      if (!message) {
+        showBanner("Please enter a message first.", "error");
+        return;
+      }
+
+      sendBtn.disabled = true;
+      sendBtn.textContent = "Sending…";
+      hideBanner();
+
+      try {
+        const res = await fetch("/notify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message }),
+        });
+
+        const data = await res.json();
+
+        if (data.ok) {
+          showBanner("✅ Notification sent to Jacob!", "success");
+          textarea.value = "";
+          countEl.textContent = "0";
+          document.querySelectorAll(".quick-btn").forEach(b => b.classList.remove("selected"));
+        } else {
+          showBanner("⚠️ " + (data.error || "Something went wrong."), "error");
+        }
+      } catch (err) {
+        showBanner("⚠️ Could not reach the server. Check your Wi-Fi.", "error");
+      } finally {
+        sendBtn.disabled = false;
+        sendBtn.textContent = "Send Notification";
+      }
+    });
+
+    function showBanner(msg, type) {
+      banner.textContent = msg;
+      banner.className = "banner " + type;
+      banner.style.display = "block";
+    }
+
+    function hideBanner() {
+      banner.style.display = "none";
+    }
+  </script>
+</body>
+</html>
